@@ -5,7 +5,9 @@
 Run the unit suite and verify the complete build matrix:
 
 ```powershell
-.\gradlew.bat testAll verifyArtifacts --no-parallel
+.\gradlew.bat releaseChecks --no-parallel
+python -B -m unittest discover -s tests/release -v
+python -B scripts/release.py bundle
 ```
 
 Add JUnit tests for loader-neutral behavior under `tests/unit/src/test/java`.
@@ -14,6 +16,7 @@ The optional NeoForge startup smoke script requires Windows and a graphical desk
 
 When changing supported versions, update `gradle/targets.gradle` and the README table.
 Builds, artifact collection, IDE tasks, and the smoke script derive their target list from that Gradle file.
+Verify shared files on every listed game using the packaged tests in the README. Keep the loader metadata, release manifest and runtime check in sync.
 Do not check in generated worlds, IDE files, logs, screenshots, caches, or build output.
 
 ## Commit messages

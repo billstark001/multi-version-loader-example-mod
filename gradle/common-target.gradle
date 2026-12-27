@@ -32,9 +32,9 @@ def resourceProperties = [
     modName            : rootProject.mod_name,
     modDescription     : rootProject.mod_description,
     modAuthor          : rootProject.mod_author,
-    minecraftRange     : target.minecraftRange,
+    minecraftRange     : groovy.json.JsonOutput.toJson(target.minecraftRange),
     minecraftNeoRange  : target.minecraftNeoRange,
-    fabricLoaderRange  : ">=${rootProject.fabric_loader_min_version}",
+    fabricLoaderRange  : ">=${target.fabricLoaderMin ?: rootProject.fabric_loader_min_version}",
     neoForgeRange      : target.neoForgeRange,
     neoForgeIconProperty: target.preprocessorVersion >= 260300 ? "iconFile" : "logoFile",
     javaVersion        : target.javaVersion,
@@ -43,6 +43,13 @@ def resourceProperties = [
 
 processResources {
     inputs.properties(resourceProperties)
+    def supported = target.gameVersions[project.ext.modLoader].join(",")
+    inputs.property("supportedGames", supported)
+    filesMatching("META-INF/example_mod.versions") { expand(games: supported) }
+    rename { name -> name == "example_mod.versions" ? "${rootProject.mod_id}.versions" : name }
+    filesMatching("fabric.mod.json") {
+        filter { line -> line.replace('"${minecraftRange}"', resourceProperties.minecraftRange) }
+    }
     filesMatching(["fabric.mod.json", "META-INF/neoforge.mods.toml", "*.mixins.json"]) {
         expand(resourceProperties)
     }

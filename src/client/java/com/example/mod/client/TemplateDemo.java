@@ -9,7 +9,13 @@ import net.minecraft.network.chat.Component;
 
 /** A small working example of compiling one feature against different game APIs. */
 public final class TemplateDemo {
-#if MC_VERSION == 260300
+#if MC_VERSION == 260401
+    public static final String COMPILED_MINECRAFT = "26.4.1";
+    public static final int PREPROCESSOR_VERSION = 260401;
+#elif MC_VERSION == 260400
+    public static final String COMPILED_MINECRAFT = "26.4";
+    public static final int PREPROCESSOR_VERSION = 260400;
+#elif MC_VERSION == 260300
     public static final String COMPILED_MINECRAFT = "26.3";
     public static final int PREPROCESSOR_VERSION = 260300;
 #elif MC_VERSION == 260200
@@ -36,9 +42,19 @@ public final class TemplateDemo {
 #endif
     }
 
+    public static boolean supports(String runtime) {
+        try (var input = TemplateDemo.class.getResourceAsStream("/META-INF/" + ExampleMod.MOD_ID + ".versions")) {
+            if (input == null) return false;
+            String list = new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).trim();
+            return java.util.List.of(list.split(",")).contains(runtime);
+        } catch (java.io.IOException ex) {
+            throw new java.io.UncheckedIOException(ex);
+        }
+    }
+
     public static void open(Screen parent) {
         String runtime = runtimeVersion();
-        boolean matches = COMPILED_MINECRAFT.equals(runtime);
+        boolean matches = supports(runtime);
 #if MC_VERSION >= 260200
         String screenApi = "Gui.setScreen";
 #else

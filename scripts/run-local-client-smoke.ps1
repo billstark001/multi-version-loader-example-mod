@@ -61,9 +61,10 @@ try {
     Pop-Location
 }
 $manifest = Get-Content -LiteralPath (Join-Path $projectRoot "build/target-manifest.json") -Raw | ConvertFrom-Json
-if ($MinecraftVersion.Count -eq 0) { $MinecraftVersion = @($manifest.targets) }
+$runtimes = @($manifest.targets | Where-Object { $_.loader -in $Loader } | ForEach-Object { $_.gameVersions } | Sort-Object -Unique)
+if ($MinecraftVersion.Count -eq 0) { $MinecraftVersion = $runtimes }
 foreach ($version in $MinecraftVersion) {
-    if ($version -notin $manifest.targets) { throw "Unsupported Minecraft version: $version" }
+    if ($version -notin $runtimes) { throw "Unsupported Minecraft version: $version" }
 }
 
 function Stop-ProcessTree {
@@ -84,6 +85,7 @@ $results = if (Test-Path -LiteralPath $resultsFile) {
 $results = @($results)
 foreach ($currentLoader in $Loader) {
     foreach ($version in $MinecraftVersion) {
+        if (-not ($manifest.targets | Where-Object { $_.loader -eq $currentLoader -and $version -in $_.gameVersions })) { continue }
         $target = "$currentLoader-$version"
         $startedAt = Get-Date
         $log = Join-Path $projectRoot "run/$target/logs/latest.log"

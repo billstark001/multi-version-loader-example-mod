@@ -19,7 +19,7 @@ apply from: file("gradle/targets.gradle")
 
 include("tests:unit")
 targets.keySet().each { minecraft ->
-    ["fabric", "neoforge"].each { loader ->
+    targets[minecraft].loaders.each { loader ->
         def targetPath = ":versions:${loader}-${minecraft}"
         include(targetPath)
         // Gradle 9 requires these directories, even without per-target scripts.

@@ -1,0 +1,14 @@
+{
+  "schemaVersion": 1,
+  "id": "${modId}_gametest",
+  "version": "1.0.0",
+  "name": "Template packaged client tests",
+  "environment": "client",
+  "entrypoints": {
+    "fabric-client-gametest": ["${modGroup}.gametest.TemplateClientGameTest"]
+  },
+  "depends": {
+    "fabric-client-gametest-api-v1": "*",
+    "${modId}": "*"
+  }
+}

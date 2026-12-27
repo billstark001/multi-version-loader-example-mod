@@ -55,10 +55,15 @@ dependencies {
     minecraft "com.mojang:minecraft:${target.minecraft}"
     if (target.remappedFabric) {
         mappings loom.officialMojangMappings()
-        modImplementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+        modImplementation "net.fabricmc:fabric-loader:${target.fabricLoader ?: rootProject.fabric_loader_version}"
         modImplementation "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
     } else {
-        implementation "net.fabricmc:fabric-loader:${rootProject.fabric_loader_version}"
+        implementation "net.fabricmc:fabric-loader:${target.fabricLoader ?: rootProject.fabric_loader_version}"
         implementation "net.fabricmc.fabric-api:fabric-api:${target.fabricApi}"
     }
+}
+
+// Keep the title-screen example's packaged test separate from headless checks.
+if (target.minecraft in ["26.4", "26.4.1"]) {
+    apply from: rootProject.file("gradle/packaged-game-test.gradle")
 }

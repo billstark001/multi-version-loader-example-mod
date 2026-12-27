@@ -16,35 +16,45 @@ these releases. This small feature can be removed when you start implementing yo
 | 1.21.11 | 21 | 0.141.4+1.21.11 | 21.11.44 |
 | 26.2 | 25 | 0.152.2+26.2 | 26.2.0.37-beta |
 | 26.3 | 25 | 0.161.0+26.3 | 26.3.0.6-beta |
+| 26.4 | 25 | 0.169.4+26.4 | 26.4.0.34-beta |
+| 26.4.1 | 25 | 0.170.1+26.4.1 | 26.4.1.5-beta |
 
-Each Minecraft/loader pair produces a separate JAR. Fabric 1.21.x uses official Mojang mappings and Loom remapping;
-26.x uses the unobfuscated game with Loom. NeoForge 26.x versions in this template are beta releases.
-The metadata deliberately requires the exact Minecraft target; widen a range only after testing it.
-Fabric Loader is pinned to 0.19.3 and Fabric API is a required runtime dependency.
-NeoForge builds have no third-party mod dependencies.
+The twelve loader/game combinations use **eleven distribution JARs**. Fabric 26.4 and 26.4.1
+load the same file compiled on 26.4. Its metadata and version check list both releases explicitly.
+Every NeoForge version has a separate JAR. Fabric 1.21.x uses Mojang mappings and Loom remapping.
+The 26.x builds use the unobfuscated game. Fabric requires Fabric API and uses Loader 0.20.1
+on 26.4 and 26.4.1, and 0.19.3 on earlier targets. NeoForge 26.x pins are betas.
+
+In `gradle/targets.gradle`, set a target's `loaders` to restrict its available loaders.
+A runtime with `fabricArtifact: "26.4"` uses that target's file for distribution and retains
+its own game and API dependencies for testing. Omit the property to build a separate file.
+Check each claimed runtime with the actual candidate before sharing a JAR.
 
 ## Build and verify
 
-Run Gradle with JDK 21 or newer; JDK 25 is recommended. The Gradle toolchain resolver can download missing JDKs
-21 and 25. The wrapper and pinned plugin versions are included.
+Use JDK 25 and Python 3.11 or newer. Toolchains cover both Java 21 and 25.
 
 ```powershell
-.\gradlew.bat buildAll --no-parallel
-.\gradlew.bat verifyArtifacts --no-parallel
-.\gradlew.bat testAll
-.\gradlew.bat collectArtifacts --no-parallel
+.\gradlew.bat releaseChecks --no-parallel
+python -B -m unittest discover -s tests/release -v
+python -B scripts/release.py bundle
 ```
+
+`releaseChecks` runs unit and artifact checks, writes `build/target-manifest.json` and
+collects the selected distribution JARs. The Python command verifies their metadata
+and creates a local bundle with checksums. See [the release guide](docs/RELEASING.md)
+for partial builds, compatibility extensions and retries.
 
 On Linux/macOS use `./gradlew`. Individual builds use paths such as
 `:versions:fabric-1.21.1:build` and `:versions:neoforge-26.3:build`.
 
-`buildAll` builds all eight targets. JARs and source JARs are written to
+`buildAll` builds all distribution targets. JARs and source JARs are written to
 `versions/<loader>-<minecraft>/build/libs/`.
-`verifyArtifacts` builds and checks all eight distributable JARs for metadata, entrypoints, Mixin configuration,
-icon, license, and the correct Java bytecode level. `collectArtifacts` verifies and collects only the eight
+`verifyArtifacts` builds and checks all eleven distributable JARs for metadata, entrypoints, Mixin configuration,
+icon, license, and the correct Java bytecode level. `collectArtifacts` verifies and collects only the eleven
 distributable JARs in `build/distributions/`; it does not publish anything.
 Windows users can also run `.\scripts\build-distributions.ps1`.
-`.\scripts\build-modrinth.ps1` builds and verifies the same eight upload JARs into `build/modrinth/`.
+`.\scripts\build-modrinth.ps1` builds and verifies the same eleven upload JARs into `build/modrinth/`.
 Use `-SkipBuild` to validate and collect existing JARs. This script does not upload or publish anything.
 
 `testAll` runs the JUnit 5 module at `tests/unit`. Its test directory starts empty: add loader-neutral tests
@@ -83,7 +93,7 @@ by JSON or TOML. No project URLs, publishing credentials, or remote Git reposito
 
 ## Shared sources and preprocessing
 
-All eight targets use the [Manifold preprocessor](https://github.com/manifold-systems/manifold/tree/master/manifold-deps-parent/manifold-preprocessor).
+All projects use the [Manifold preprocessor](https://github.com/manifold-systems/manifold/tree/master/manifold-deps-parent/manifold-preprocessor).
 It runs only inside javac and is not required or bundled at runtime.
 `MC_VERSION` is `major * 10000 + minor * 100 + patch`:
 
@@ -93,8 +103,10 @@ It runs only inside javac and is not required or bundled at runtime.
 | 1.21.11 | 12111 |
 | 26.2 | 260200 |
 | 26.3 | 260300 |
+| 26.4 | 260400 |
+| 26.4.1 | 260401 |
 
-`src/client/java/com/example/mod/client/TemplateDemo.java` demonstrates four target-specific constant branches,
+`src/client/java/com/example/mod/client/TemplateDemo.java` demonstrates target-specific constant branches,
 `WorldVersion.getName()` versus `name()`, and `Minecraft.setScreen()` versus `Minecraft.gui.setScreen()`.
 For other APIs that differ across versions, use directives in game-dependent sources, for example:
 
@@ -122,14 +134,25 @@ and delegate builds to Gradle.
 Each loader/version has its own `run/<loader>-<minecraft>/` client directory and a separate
 `run/<loader>-<minecraft>-server/` server directory. Follow Minecraft's EULA prompt when starting a server.
 Gradle generates IDE run configurations; machine-specific IDE files are ignored.
-The 26.3 client configurations include the stack-shadow and internal-misc export JVM arguments listed in
+Client configurations starting with 26.3 include the stack-shadow and internal-misc export JVM arguments listed in
 Minecraft's vanilla launcher manifest.
+
+To exercise a packaged candidate on both Fabric runtimes in a graphical desktop session, run
+
+```powershell
+.\gradlew.bat :versions:fabric-26.4:runClientGameTest :versions:fabric-26.4.1:runClientGameTest --no-parallel
+```
+
+Both tasks use the Fabric 26.4 JAR by default. Supply `"-PtestJar=path/to/candidate.jar"` to
+test an existing file. The test checks the loaded JAR, compile target, runtime and macro,
+opens Template Info and returns to the title screen. The shared JAR reports 260400 on both games.
+Update the example test in `src/gametest` along with any changes to the demo or supported runtimes.
 
 On Windows, `localNeoForgeSmoke` or `.\scripts\run-local-neoforge-smoke.ps1` launches each graphical NeoForge client,
 checks the shared initializer log and sound-engine startup, then terminates that client's process tree.
 Run this explicitly in a graphical desktop session. It does not test gameplay.
 
-To exercise the demo on all eight graphical clients, run `.\scripts\run-local-client-smoke.ps1` directly
+To exercise the demo on all twelve development clients, run `.\scripts\run-local-client-smoke.ps1` directly
 in PowerShell. For each client, open **Template Info**, verify **Version check: PASS**, click **Back**, and quit.
 The script requires the correct compiled/runtime version, successful return to the menu, and a clean exit;
 it records logs and `results.json` in `build/client-smoke/`. Optional `-Loader fabric` and
@@ -139,8 +162,10 @@ The checker reads both the game log and captured stdout/stderr because `System.L
 
 ## CI and distribution
 
-The reusable CI workflow runs unit tests and verifies all eight builds. The manual release-bundle workflow
-builds and uploads a workflow artifact. Neither workflow publishes to GitHub Releases or Modrinth.
+CI checks workflows, tests, metadata and the local bundle. The manual release workflow
+defaults to a preview and has no tag trigger. Publishing requires a tag, an explicit
+non-preview run and the repository variable `ENABLE_RELEASE_PUBLISHING=true`.
+See [the release guide](docs/RELEASING.md) before enabling it.
 The Maven publication definition supports local development with each target's `publishToMavenLocal` task;
 no remote Maven publishing repository is configured.
 

@@ -9,9 +9,9 @@ plugins {
 
 apply from: rootProject.file("gradle/targets.gradle")
 
-def fabricProjectPaths = targets.keySet().collect { ":versions:fabric-${it}" }
+def fabricProjectPaths = targets.findAll { "fabric" in it.value.loaders }.keySet().collect { ":versions:fabric-${it}" }
 def allProjectPaths = targets.keySet().collectMany { minecraft ->
-    ["fabric", "neoforge"].collect { loader -> ":versions:${loader}-${minecraft}" }
+    targets[minecraft].loaders.findAll { it != "fabric" || targets[minecraft].fabricArtifact == minecraft }.collect { loader -> ":versions:${loader}-${minecraft}" }
 }
 
 tasks.register("cleanIdeaRunConfigurations", Delete) {
@@ -32,7 +32,7 @@ tasks.register("syncIdeaRunConfigurations") {
 
 tasks.register("buildAll") {
     group = "build"
-    description = "Builds every configured Minecraft and loader target."
+    description = "Builds every distributable Minecraft and loader target."
     dependsOn(allProjectPaths.collect { "${it}:build" })
 }
 
@@ -40,22 +40,6 @@ tasks.register("testAll") {
     group = "verification"
     description = "Runs the loader-neutral unit tests added under tests/unit."
     dependsOn(":tests:unit:test")
-}
-
-tasks.register("writeTargetManifest") {
-    group = "help"
-    description = "Writes the configured mod ID and targets for local scripts."
-    def manifestFile = layout.buildDirectory.file("target-manifest.json")
-    inputs.property("modId", rootProject.mod_id)
-    inputs.property("targets", targets.keySet().toList())
-    outputs.file(manifestFile)
-    doLast {
-        def output = manifestFile.get().asFile
-        output.parentFile.mkdirs()
-        output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
-            [modId: rootProject.mod_id, targets: targets.keySet().toList()]
-        )), "UTF-8")
-    }
 }
 
 tasks.register("localNeoForgeSmoke", Exec) {
@@ -68,7 +52,7 @@ tasks.register("localNeoForgeSmoke", Exec) {
 
 // Configure generated projects; no per-target build scripts are required.
 targets.each { minecraft, target ->
-    ["fabric", "neoforge"].each { loader ->
+    target.loaders.each { loader ->
         project(":versions:${loader}-${minecraft}") {
             ext.minecraftTarget = minecraft
             ext.modLoader = loader
@@ -86,13 +70,55 @@ targets.each { minecraft, target ->
     }
 }
 
+// One row per distributable. A runtime may share an existing binary on one loader only.
+def binaries = targets.collectMany { mc, spec ->
+    spec.loaders.findAll { it != "fabric" || spec.fabricArtifact == mc }.collect { loader ->
+        def module = project(":versions:${loader}-${mc}")
+        def producer = module.tasks.named(loader == "fabric" && spec.remappedFabric ? "remapJar" : "jar")
+        [id: "${loader}-${mc}".toString(), minecraft: mc, loader: loader, target: spec,
+         module: module, producer: producer, games: spec.gameVersions?.get(loader) ?: [mc]]
+    }
+}
+def chosen = providers.gradleProperty("releaseTargets").orNull?.split(",", -1)?.toList()
+if (chosen != null && (!chosen || chosen.unique(false) != chosen || chosen - binaries*.id)) {
+    throw new GradleException("Expected known, distinct releaseTargets. Available: ${binaries*.id}")
+}
+def selected = binaries.findAll { chosen == null || it.id in chosen }
+
+tasks.register("writeTargetManifest") {
+    group = "help"
+    description = "Writes all supported files and their exact tested runtime versions, without building."
+    def destination = layout.buildDirectory.file("target-manifest.json")
+    outputs.file(destination)
+    outputs.upToDateWhen { false }
+    doLast {
+        def rows = binaries.collect { item ->
+            def jar = item.producer.get().archiveFile.get().asFile
+            [minecraft: item.minecraft, loader: item.loader, javaVersion: item.target.javaVersion,
+             filename: jar.name, gameVersions: item.games,
+             dependencies: item.loader == "fabric" ? ["fabric-api(required)"] : []]
+        }
+        def output = destination.get().asFile
+        output.parentFile.mkdirs()
+        output.setText(groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(
+            [modId: rootProject.mod_id, version: rootProject.mod_version, targets: rows]
+        )), "UTF-8")
+    }
+}
+
 def distributableJars = {
-    targets.collectMany { minecraft, target ->
-        ["fabric", "neoforge"].collect { loader ->
-            def module = project(":versions:${loader}-${minecraft}")
-            def jarTask = loader == "fabric" && target.remappedFabric ? "remapJar" : "jar"
-            [minecraft: minecraft, loader: loader, target: target,
-             file: module.tasks.named(jarTask).get().archiveFile.get().asFile]
+    selected.collect { it + [file: it.producer.get().archiveFile.get().asFile] }
+}
+
+tasks.register("releaseChecks") {
+    group = "verification"
+    dependsOn("testAll", "collectArtifacts", "writeTargetManifest")
+    // Compile the secondary runtime and its client test without launching a graphical client.
+    selected.each { binary ->
+        binary.games.each { game ->
+            def module = project(":versions:${binary.loader}-${game}")
+            if (game != binary.minecraft) dependsOn(module.tasks.named("classes"))
+            if (module.tasks.names.contains("gametestClasses")) dependsOn(module.tasks.named("gametestClasses"))
         }
     }
 }
@@ -100,7 +126,8 @@ def distributableJars = {
 tasks.register("verifyArtifacts") {
     group = "verification"
     description = "Checks metadata, entrypoints, icons, and bytecode in all built JARs."
-    dependsOn("buildAll")
+    if (chosen == null) dependsOn("buildAll")
+    else dependsOn(selected.collect { it.module.path + ":build" })
     doLast {
         def require = { boolean condition, String message ->
             if (!condition) throw new GradleException(message)
@@ -113,6 +140,8 @@ tasks.register("verifyArtifacts") {
                     require(entry != null, "${artifact.file.name}: missing ${path}")
                     archive.getInputStream(entry).withCloseable { it.getText("UTF-8") }
                 }
+                def games = readText("META-INF/${rootProject.mod_id}.versions").trim().split(",").toList()
+                require(games == artifact.games, "Incorrect supported runtimes")
                 def packagePath = rootProject.mod_group.replace(".", "/")
                 def commonClass = archive.getEntry("${packagePath}/ExampleMod.class")
                 require(commonClass != null, "${artifact.file.name}: missing common initializer")

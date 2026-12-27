@@ -27,7 +27,7 @@ function Stop-ProcessTree {
     Stop-Process -Id $ProcessId -Force -ErrorAction SilentlyContinue
 }
 
-foreach ($target in $manifest.targets) {
+foreach ($target in @($manifest.targets | Where-Object loader -eq 'neoforge' | ForEach-Object minecraft)) {
     $startedAt = Get-Date
     $log = Join-Path $projectRoot "run/neoforge-$target/logs/latest.log"
     $arguments = @(

@@ -49,5 +49,60 @@ ext.targets = [
         mixinJava           : "JAVA_25",
         remappedFabric      : false,
         preprocessorVersion : 260300
+    ],
+    "26.4": [
+        minecraft           : "26.4",
+        clientJvmArgs       : ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
+        javaVersion         : 25,
+        fabricLoader        : "0.20.1",
+        fabricLoaderMin     : "0.20.0",
+        fabricApi           : "0.169.4+26.4",
+        neoForge            : "26.4.0.34-beta",
+        minecraftRange      : "26.4",
+        minecraftNeoRange   : "[26.4]",
+        neoForgeRange       : "[26.4.0.34-beta,26.4.1)",
+        mixinJava           : "JAVA_25",
+        remappedFabric      : false,
+        preprocessorVersion : 260400
+    ],
+    "26.4.1": [
+        minecraft           : "26.4.1",
+        fabricArtifact      : "26.4",
+        clientJvmArgs       : ["-XX:StackShadowPages=32", "--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED"],
+        javaVersion         : 25,
+        fabricLoader        : "0.20.1",
+        fabricLoaderMin     : "0.20.0",
+        fabricApi           : "0.170.1+26.4.1",
+        neoForge            : "26.4.1.5-beta",
+        minecraftRange      : "26.4.1",
+        minecraftNeoRange   : "[26.4.1]",
+        neoForgeRange       : "[26.4.1.5-beta,26.4.2)",
+        mixinJava           : "JAVA_25",
+        remappedFabric      : false,
+        preprocessorVersion : 260401
     ]
 ]
+
+
+// List supported loaders explicitly when a runtime has only one. A shared
+// Fabric runtime keeps its own game and API dependencies for testing.
+targets.each { mc, spec ->
+    spec.putIfAbsent("loaders", ["fabric", "neoforge"])
+    spec.putIfAbsent("fabricArtifact", mc)
+    if (spec.minecraft != mc || !spec.loaders || spec.loaders - ["fabric", "neoforge"]) {
+        throw new GradleException("Invalid target ${mc}")
+    }
+}
+targets.each { mc, spec ->
+    def owner = targets[spec.fabricArtifact]
+    if ("fabric" in spec.loaders && (!owner || !("fabric" in owner.loaders) ||
+        owner.fabricArtifact != spec.fabricArtifact || owner.javaVersion != spec.javaVersion ||
+        owner.remappedFabric != spec.remappedFabric)) {
+        throw new GradleException("Unknown, chained or incompatible Fabric artifact for ${mc}")
+    }
+    def covered = targets.findAll { id, runtime ->
+        "fabric" in runtime.loaders && runtime.fabricArtifact == mc
+    }.keySet().toList()
+    spec.gameVersions = [fabric: covered ?: [mc], neoforge: [mc]]
+    if (covered.size() > 1) spec.minecraftRange = covered
+}

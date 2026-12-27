@@ -6,6 +6,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 This changelog records changes to the mod template itself. The example mod's version always remains **0.1.0**.
 
+## [Unreleased]
+
+### Added
+
+- Minecraft 26.4 and 26.4.1 for both loaders. The two Fabric runtimes share a verified JAR.
+- Packaged client tests for the title screen demo and its compile/runtime version check.
+- Per-loader targets, partial builds, release manifests and checksum verification.
+- Manual previews, optional GitHub and Modrinth publishing, supplements and retries.
+
+### Changed
+
+- The example now checks the actual runtime against the packaged compatibility list.
+- Updated Gradle and loader plugins for the expanded matrix.
+
 ## [0.1.0] - 2026-10-18
 
 ### Added
