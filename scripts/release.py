@@ -137,7 +137,7 @@ def gh(*args, optional=False):
 
 
 def view(tag, optional=False):
-    data = gh("view", tag, "--json", "assets,body,isImmutable,isDraft,tagName", optional=optional)
+    data = gh("view", tag, "--json", "assets,body,isImmutable,isDraft,tagName,name", optional=optional)
     return json.loads(data) if data else None
 
 
@@ -268,6 +268,7 @@ def prepare(root, tag=None, source_commit="", *, mode="release", targets="", tes
             if not targets:
                 selected = [r for r in selected if r["filename"] in hashes]
             require(selected, "No matching original assets")
+            name = remote.get("name") or props.get("mod_name", props["archives_base_name"]) + " v" + version
             notes = remote["body"] or notes
     else:
         dist = root / "build/distributions"

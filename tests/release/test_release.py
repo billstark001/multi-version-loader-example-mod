@@ -150,11 +150,12 @@ class ReleaseTests(unittest.TestCase):
             gh.assert_not_called()
 
     def test_retry_legacy_asset_does_not_add_unrecorded_coverage(self):
-        remote = dict(body="old", assets=[dict(name=self.jar.name, digest="sha256:" + release.digest(self.jar))])
+        remote = dict(name="Original title", body="old", assets=[dict(name=self.jar.name, digest="sha256:" + release.digest(self.jar))])
         dest = self.root / release.BUNDLE / self.jar.name
         with patch.object(release, "view", return_value=remote), patch.object(
                 release, "gh", side_effect=lambda *args: dest.write_bytes(self.jar.read_bytes())):
             bundle = release.prepare(self.root, mode="retry", from_github=True)
+        self.assertEqual("Original title", bundle["release_name"])
         self.assertEqual(["26.4"], bundle["artifacts"][0]["gameVersions"])
 
     def test_separate_supplement_requires_unique_base_file(self):
